@@ -1,6 +1,9 @@
 name: Build Windows Custom
 
 on:
+  push:
+    branches:
+      - custom/aistudio2api-stt
   workflow_dispatch:
     inputs:
       version:
