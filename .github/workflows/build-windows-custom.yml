@@ -1,0 +1,98 @@
+name: Build Windows Custom
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version"
+        required: false
+        type: string
+        default: "2.0.20"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      RELEASE_CHANNEL: stable
+      APP_VERSION: ${{ inputs.version || '2.0.20' }}
+      BUNDLE_DIR: apps/desktop/target/packaging.noindex/x86_64-pc-windows-msvc/release/bundle
+      CLI_SIDECAR: apps/desktop/packaging/resources/cli/anarlog-cli-x86_64-pc-windows-msvc.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          choco install nsis --no-progress -y
+          $makensis = @(
+            "C:\Program Files (x86)\NSIS\makensis.exe",
+            "C:\Program Files\NSIS\makensis.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) {
+            $cmd = Get-Command makensis -ErrorAction SilentlyContinue
+            if ($cmd) { $makensis = $cmd.Source }
+          }
+          if (-not $makensis) { throw "makensis.exe not found" }
+          "MAKENSIS=$makensis" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: ./.github/actions/rust_install
+        with:
+          platform: windows
+      - shell: bash
+        working-directory: apps/desktop
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+      - name: Run targeted STT tests
+        shell: bash
+        run: |
+          cargo test --locked -p owhisper-client
+      - name: Build CLI sidecar
+        shell: bash
+        run: |
+          cargo build --locked --release -p anarlog-cli --target "$TARGET"
+          mkdir -p "$(dirname "$CLI_SIDECAR")"
+          cp "target/$TARGET/release/anarlog.exe" "$CLI_SIDECAR"
+      - name: Build Desktop Release
+        shell: bash
+        working-directory: apps/desktop
+        env:
+          ANARLOG_CHANNEL: stable
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          VITE_APP_URL: https://anarlog.so
+          VITE_API_URL: https://api.anarlog.so
+          VITE_APP_VERSION: ${{ inputs.version || '2.0.20' }}
+        run: |
+          cargo build --locked --release --target "$TARGET"
+      - name: Stamp bundle type and package NSIS installer
+        shell: bash
+        run: |
+          python -c '
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          data = path.read_bytes()
+          old, new = b"__TAURI_BUNDLE_TYPE_VAR_UNK", b"__TAURI_BUNDLE_TYPE_VAR_NSS"
+          count = data.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected 1 bundle-type marker in {path}, found {count}")
+          path.write_bytes(data.replace(old, new, 1))
+          ' "apps/desktop/target/$TARGET/release/desktop-gpui.exe"
+          python apps/desktop/packaging/bundle.py bundle \
+            --channel stable \
+            --target "$TARGET" \
+            --version "$APP_VERSION" \
+            --binary "apps/desktop/target/$TARGET/release/desktop-gpui.exe" \
+            --bundles nsis \
+            --no-sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: anarlog-custom-windows-x64
+          path: |
+            ${{ env.BUNDLE_DIR }}/nsis/*-setup.exe
+            apps/desktop/target/x86_64-pc-windows-msvc/release/desktop-gpui.exe
+            target/x86_64-pc-windows-msvc/release/anarlog.exe
