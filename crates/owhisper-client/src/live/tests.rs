@@ -404,7 +404,7 @@ fn binary_provider_frames_reach_the_adapter_parser() {
         ListenClientDualIO::from_message(Message::Binary(Bytes::from_static(frame))),
     ] {
         let payload = payload.unwrap().expect("binary frame was dropped");
-        let responses = GoogleGenerativeAiAdapter.parse_response(&payload);
+        let responses = GoogleGenerativeAiAdapter::default().parse_response(&payload);
         assert_eq!(
             responses.first().and_then(|response| response.text()),
             Some("Ahi esta"),

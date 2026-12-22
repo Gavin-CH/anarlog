@@ -2,6 +2,10 @@ mod batch;
 mod language;
 mod live;
 
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
 use crate::adapter::LanguageSupport;
 use crate::providers;
 
@@ -11,7 +15,33 @@ pub const WS_PATH: &str =
     "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
 #[derive(Clone, Default)]
-pub struct GoogleGenerativeAiAdapter;
+pub struct GoogleGenerativeAiAdapter {
+    pub(super) live_state: Arc<Mutex<GoogleLiveState>>,
+}
+
+pub(super) struct GoogleLiveState {
+    pub(super) started_at: Instant,
+    pub(super) mix_dual_to_mono: bool,
+    pub(super) utterance_start: Option<f64>,
+    pub(super) utterance_channel: Option<i32>,
+    pub(super) last_final_end: f64,
+    pub(super) last_interim_text: String,
+    pub(super) energy_history: VecDeque<(Instant, u64, u64)>,
+}
+
+impl Default for GoogleLiveState {
+    fn default() -> Self {
+        Self {
+            started_at: Instant::now(),
+            mix_dual_to_mono: false,
+            utterance_start: None,
+            utterance_channel: None,
+            last_final_end: 0.0,
+            last_interim_text: String::new(),
+            energy_history: VecDeque::with_capacity(80),
+        }
+    }
+}
 
 impl GoogleGenerativeAiAdapter {
     pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {

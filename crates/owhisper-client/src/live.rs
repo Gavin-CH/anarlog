@@ -173,7 +173,8 @@ impl<A: RealtimeSttAdapter> ListenClientBuilder<A> {
     }
 
     pub async fn build_dual(self) -> Result<ListenClientDual<A>, crate::Error> {
-        let adapter = A::default();
+        let mut adapter = A::default();
+        adapter.configure_for_dual(self.get_api_base());
         let channels = if adapter.supports_native_multichannel() {
             2
         } else {

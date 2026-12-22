@@ -548,7 +548,7 @@ fn build_extra(args: &ListenerArgs) -> (f64, Extra) {
 
 fn desktop_connect_policy() -> anlg_ws_client::client::WebSocketConnectPolicy {
     anlg_ws_client::client::WebSocketConnectPolicy {
-        connect_timeout: Duration::from_secs(4),
+        connect_timeout: Duration::from_secs(15),
         max_attempts: 1,
         retry_delay: Duration::from_secs(1),
     }

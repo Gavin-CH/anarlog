@@ -176,6 +176,8 @@ pub trait RealtimeSttAdapter: Clone + Default + Send + Sync + 'static {
         Self::default()
     }
 
+    fn configure_for_dual(&mut self, _api_base: &str) {}
+
     fn provider_name(&self) -> &'static str;
 
     fn initial_response_type(&self) -> Option<&'static str> {
@@ -613,6 +615,7 @@ impl AdapterKind {
                             | Self::Nvidia
                             | Self::AmazonBedrock
                             | Self::ZoomScribe
+                            | Self::GoogleGenerativeAi
                     )
                 })
         {

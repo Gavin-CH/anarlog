@@ -714,7 +714,7 @@ impl Provider {
             Self::Nari => from_adapter(&crate::adapter::NariAdapter::default(), msg),
             Self::SmallestAI => from_adapter(&crate::adapter::SmallestAIAdapter, msg),
             Self::GoogleGenerativeAi => {
-                from_adapter(&crate::adapter::GoogleGenerativeAiAdapter, msg)
+                from_adapter(&crate::adapter::GoogleGenerativeAiAdapter::default(), msg)
             }
             Self::AwsTranscribe
             | Self::AzureSpeech
