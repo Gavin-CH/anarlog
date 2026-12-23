@@ -13,6 +13,12 @@ const STABLE_MACOS: &str = include_str!("../../../packaging/config/desktop.conf.
 
 pub const ENDPOINT_OVERRIDE: &str = "ANARLOG_NATIVE_UPDATE_URL";
 
+/// Custom-build offline switch: disable the built-in update feed so the app
+/// never phones home to desktop.anarlog.so and official updates cannot
+/// overwrite custom binaries. Setting ANARLOG_NATIVE_UPDATE_URL still
+/// re-enables updates explicitly.
+pub const LOCAL_UPDATES_OFF: bool = true;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Feed {
     pub endpoints: Vec<String>,
@@ -82,7 +88,7 @@ pub fn feed(
     }
     match endpoint_override {
         Some(endpoint) => endpoints = vec![endpoint],
-        None if !active || !channel_run => return None,
+        None if !active || !channel_run || LOCAL_UPDATES_OFF => return None,
         None => {}
     }
     let (os, installer) = (os_name(os), installer(bundle));
@@ -121,6 +127,11 @@ mod tests {
 
     #[test]
     fn channel_builds_read_shipping_feed_for_their_package() {
+        if LOCAL_UPDATES_OFF {
+            // Custom build: the built-in feed is off for every channel.
+            assert_eq!(url(Channel::Stable, Os::Windows, "x86_64", BundleType::Nsis), None);
+            return;
+        }
         let base = "https://desktop.anarlog.so/update";
         for (channel, os, arch, bundle, path, query) in [
             (
@@ -196,6 +207,10 @@ mod tests {
 
     #[test]
     fn stable_targets_are_the_platforms_releases_publish() {
+        if LOCAL_UPDATES_OFF {
+            // Custom build: no built-in feed to resolve targets from.
+            return;
+        }
         let plan: Value = serde_json::from_str(include_str!(
             "../../../../../scripts/desktop-release-platforms.json"
         ))

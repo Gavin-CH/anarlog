@@ -167,10 +167,10 @@ pub fn apply_settings(snapshot: &Snapshot) {
     ENABLED.store(enabled(snapshot), Ordering::SeqCst);
 }
 
-fn enabled(snapshot: &Snapshot) -> bool {
-    !snapshot
-        .get("model_catalog_updates")
-        .is_some_and(|setting| setting.source == "Managed")
+fn enabled(_snapshot: &Snapshot) -> bool {
+    // Custom-build offline switch: never fetch the remote model catalog;
+    // the bundled catalog is always used instead.
+    false
 }
 
 pub fn effective() -> Arc<Catalog> {
@@ -664,8 +664,9 @@ mod tests {
             json!({ "id": "model_catalog_updates", "value_json": null, "source_rank": 2 });
         let decode = |rows: &[Value]| crate::product::settings::decode(rows).unwrap();
 
-        assert!(enabled(&decode(&[])));
-        assert!(enabled(&decode(std::slice::from_ref(&stored_off))));
+        // Custom build: the remote catalog is always off, whatever the settings say.
+        assert!(!enabled(&decode(&[])));
+        assert!(!enabled(&decode(std::slice::from_ref(&stored_off))));
         assert!(!enabled(&decode(&[stored_off, managed])));
     }
 

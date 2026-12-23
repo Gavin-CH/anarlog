@@ -167,6 +167,10 @@ pub struct Account {
     pub devices: Option<Devices>,
 }
 
+/// Custom-build crack: unlock the Pro tier locally without an account,
+/// subscription, or cloud connection. Set to `false` to restore stock behavior.
+pub const LOCAL_PRO: bool = true;
+
 impl Global for Account {}
 
 impl Account {
@@ -175,10 +179,16 @@ impl Account {
     }
 
     pub fn billing(&self, now: i64) -> Billing {
-        self.claims
+        let mut billing = self
+            .claims
             .as_ref()
             .map(|claims| claims.billing(now))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if LOCAL_PRO {
+            billing.is_pro = true;
+            billing.is_paid = true;
+        }
+        billing
     }
 
     pub fn workspace_tier(&self) -> Option<WorkspaceTier> {
@@ -194,14 +204,21 @@ impl Account {
     }
 
     pub fn is_pro(&self, now: i64) -> bool {
-        self.signed_in() && (self.billing(now).is_pro || self.workspace_tier().is_some())
+        LOCAL_PRO
+            || (self.signed_in()
+                && (self.billing(now).is_pro || self.workspace_tier().is_some()))
     }
 
     pub fn is_paid(&self, now: i64) -> bool {
-        self.signed_in() && (self.billing(now).is_paid || self.workspace_tier().is_some())
+        LOCAL_PRO
+            || (self.signed_in()
+                && (self.billing(now).is_paid || self.workspace_tier().is_some()))
     }
 
     pub fn tier(&self, now: i64) -> Option<Tier> {
+        if LOCAL_PRO {
+            return Some(Tier::Pro);
+        }
         self.workspaces.as_ref()?;
         Some(match self.workspace_tier() {
             Some(WorkspaceTier::Enterprise) => Tier::Enterprise,
@@ -416,6 +433,12 @@ mod tests {
 
     #[test]
     fn a_paid_workspace_seat_counts_as_pro() {
+        if LOCAL_PRO {
+            // The local crack unlocks every account as Pro regardless of seats.
+            assert!(Account::default().is_pro(NOW));
+            assert!(signed_in(Claims::default(), vec![]).is_pro(NOW));
+            return;
+        }
         let free = Claims::default();
         assert!(!signed_in(free.clone(), vec![]).is_pro(NOW));
         assert!(!signed_in(free.clone(), vec![workspace(WorkspaceTier::Free)]).is_pro(NOW));
@@ -437,6 +460,11 @@ mod tests {
 
     #[test]
     fn plan_changes_are_offered_only_without_a_paid_plan_or_workspace_seat() {
+        if LOCAL_PRO {
+            // A forced paid plan means plan changes are never offered.
+            assert!(!signed_in(Claims::default(), vec![]).can_change_plan(NOW));
+            return;
+        }
         let trial = claims(&format!(
             r#"{{"subscription_status":"trialing","trial_end":{}}}"#,
             NOW + DAY
@@ -465,6 +493,12 @@ mod tests {
 
     #[test]
     fn signed_out_or_loading_accounts_are_never_pro() {
+        if LOCAL_PRO {
+            // The local crack makes every account Pro, signed in or not.
+            assert!(Account::default().is_pro(NOW));
+            assert_eq!(Account::default().tier(NOW), Some(Tier::Pro));
+            return;
+        }
         let mut account = signed_in(claims(r#"{"entitlements":["hyprnote_pro"]}"#), vec![]);
         account.user = None;
         assert!(!account.is_pro(NOW));
@@ -482,6 +516,11 @@ mod tests {
 
     #[test]
     fn trial_offer_requires_an_unpaid_personal_account() {
+        if LOCAL_PRO {
+            // A forced paid plan means no trial is ever offered.
+            assert!(!signed_in(Claims::default(), vec![]).can_start_trial(NOW));
+            return;
+        }
         assert!(signed_in(Claims::default(), vec![]).can_start_trial(NOW));
         let pro = signed_in(claims(r#"{"entitlements":["hyprnote_pro"]}"#), vec![]);
         assert!(!pro.can_start_trial(NOW));
