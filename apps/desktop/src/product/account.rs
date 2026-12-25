@@ -261,11 +261,17 @@ pub fn current(cx: &App) -> Account {
 }
 
 pub fn is_pro(cx: &App) -> bool {
+    if LOCAL_PRO {
+        return true;
+    }
     cx.try_global::<Account>()
         .is_some_and(|account| account.is_pro(now()))
 }
 
 pub fn is_paid(cx: &App) -> bool {
+    if LOCAL_PRO {
+        return true;
+    }
     cx.try_global::<Account>()
         .is_some_and(|account| account.is_paid(now()))
 }
