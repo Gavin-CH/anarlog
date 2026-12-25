@@ -2444,14 +2444,24 @@ impl Recovery {
                 continue;
             };
             spoken |= !alternative.transcript.trim().is_empty();
-            for word in alternative.words {
-                if !word.start.is_finite()
-                    || !word.end.is_finite()
-                    || word.start < 0.
-                    || word.end < word.start
-                {
-                    return Err(failure("Provider returned invalid recovery timestamps.").into());
-                }
+            let mut cursor = 0f64;
+            for mut word in alternative.words {
+                // Custom-build fix: providers (e.g. the local STT bridge) may
+                // omit or misorder timestamps; clamp instead of failing the
+                // whole recovery so the toast stops reappearing every launch.
+                let start = if word.start.is_finite() && word.start >= 0. {
+                    word.start
+                } else {
+                    cursor
+                };
+                let end = if word.end.is_finite() && word.end >= start {
+                    word.end
+                } else {
+                    start
+                };
+                word.start = start;
+                word.end = end;
+                cursor = end;
                 let text = format!("{} ", word.punctuated_word.unwrap_or(word.word));
                 text_bytes += text.len();
                 if words.len() >= MAX_WORDS || text_bytes > MAX_TEXT {

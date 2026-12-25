@@ -602,6 +602,14 @@ impl Dictation {
         let enabled = self.flag("dictation_enabled");
         let meeting = LiveState::global(cx).is_some_and(|live| live.read(cx).current().is_some());
         let capturing = self.status.read(cx).capturing_shortcut;
+        tracing::info!(
+            pro,
+            enabled,
+            meeting,
+            capturing,
+            shortcut = %self.shortcut(),
+            "dictation sync"
+        );
         if !(pro && enabled) && !self.status.read(cx).last_transcript.is_empty() {
             self.update_status(cx, |status| {
                 status.last_transcript = SharedString::default()
@@ -660,7 +668,9 @@ impl Dictation {
             suspension: Suspension::Active,
         };
 
-        match self.shortcuts.configure(Some(&desired.shortcut), force) {
+        let configured = self.shortcuts.configure(Some(&desired.shortcut), force);
+        tracing::info!(?configured, "dictation shortcut configure");
+        match configured {
             Ok(ConfigureOutcome::Ready {
                 assigned,
                 cancel_assigned,
@@ -957,6 +967,11 @@ impl Dictation {
 
     fn shortcut(&mut self, event: ShortcutEvent, cx: &mut Context<Self>) {
         if !self.is_armed() || self.status.read(cx).capturing_shortcut {
+            tracing::warn!(
+                armed = self.is_armed(),
+                capturing = self.status.read(cx).capturing_shortcut,
+                "dictation shortcut event dropped"
+            );
             return;
         }
         let effect = match event {
@@ -1039,6 +1054,7 @@ impl Dictation {
 
     fn start(&mut self, cx: &mut Context<Self>) {
         let Some(access_epoch) = self.access.epoch() else {
+            tracing::warn!("dictation start dropped: microphone access not enabled");
             self.controller.reset();
             return;
         };
