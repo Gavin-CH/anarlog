@@ -468,11 +468,26 @@ impl Dictation {
     }
 
     fn flag(&self, key: &str) -> bool {
-        self.preferences
+        let stored = self
+            .preferences
             .as_ref()
             .and_then(|preferences| preferences.get(key))
-            .and_then(|setting| setting.value.as_bool())
-            .unwrap_or(false)
+            .and_then(|setting| setting.value.as_bool());
+        match stored {
+            Some(value) => value,
+            // Custom-build crack: dictation is on by default so the Pro
+            // unlock works without touching settings first.
+            None if key == "dictation_enabled" => crate::product::account::LOCAL_PRO,
+            None => false,
+        }
+    }
+
+    fn shortcut(&self) -> String {
+        let stored = self.text("dictation_shortcut");
+        if stored.is_empty() && crate::product::account::LOCAL_PRO {
+            return "Control+Alt+Space".to_owned();
+        }
+        stored
     }
 
     fn text(&self, key: &str) -> String {
@@ -603,7 +618,7 @@ impl Dictation {
         self.access.enable();
 
         let desired = Configured {
-            shortcut: self.text("dictation_shortcut"),
+            shortcut: self.shortcut(),
             retry: self.retry,
         };
         let suspended = !armed(pro, enabled, meeting, capturing);
