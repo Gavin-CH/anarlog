@@ -482,7 +482,7 @@ impl Dictation {
         }
     }
 
-    fn shortcut(&self) -> String {
+    fn desired_shortcut(&self) -> String {
         let stored = self.text("dictation_shortcut");
         if stored.is_empty() && crate::product::account::LOCAL_PRO {
             return "Control+Alt+Space".to_owned();
@@ -607,7 +607,7 @@ impl Dictation {
             enabled,
             meeting,
             capturing,
-            shortcut = %self.shortcut(),
+            shortcut = %self.desired_shortcut(),
             "dictation sync"
         );
         if !(pro && enabled) && !self.status.read(cx).last_transcript.is_empty() {
@@ -626,7 +626,7 @@ impl Dictation {
         self.access.enable();
 
         let desired = Configured {
-            shortcut: self.shortcut(),
+            shortcut: self.desired_shortcut(),
             retry: self.retry,
         };
         let suspended = !armed(pro, enabled, meeting, capturing);
